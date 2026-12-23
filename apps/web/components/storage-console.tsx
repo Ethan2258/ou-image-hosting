@@ -746,14 +746,14 @@ export function StorageConsole() {
     return () => window.clearInterval(timer);
   }, [migrations]);
 
-  const localHealth = providerHealth(health, "local");
-  const usageBytes = localHealth?.bytes ?? 0;
-  const quotaBytes = localHealth?.totalBytes ?? 0;
-  const objectCount = localHealth?.files ?? 0;
+  const actualActive = settings.storage.active;
+  const activeHealth = providerHealth(health, actualActive);
+  const usageBytes = activeHealth?.bytes ?? 0;
+  const quotaBytes = activeHealth?.totalBytes ?? 0;
+  const objectCount = activeHealth?.files ?? 0;
   const usagePercent = quotaBytes
     ? Math.min(100, Math.round((usageBytes / quotaBytes) * 100))
     : 0;
-  const actualActive = settings.storage.active;
 
   const previewUrl = useMemo(() => {
     const domain =
@@ -1064,7 +1064,8 @@ export function StorageConsole() {
               <span>已用容量</span>
               <strong>{formatBytes(usageBytes)}</strong>
               <small>
-                {quotaBytes ? `共 ${formatBytes(quotaBytes)}` : "未设置容量上限"}
+                {providerMeta[actualActive].label}
+                {quotaBytes ? ` · 共 ${formatBytes(quotaBytes)}` : ""}
               </small>
             </div>
             <div
