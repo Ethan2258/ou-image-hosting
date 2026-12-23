@@ -1063,28 +1063,66 @@ export function registerInfrastructureRoutes(
     }
     const filesystem = await statfs(dataDirectory);
     const state = store.snapshot();
-    return {
-      active: state.storageSettings.active,
-      pendingDeletes: state.storageSettings.pendingDeletes?.length ?? 0,
-      providers: {
-        local: {
-          status: "ok",
-          files: files.length,
-          bytes,
-          freeBytes: Number(filesystem.bavail) * Number(filesystem.bsize),
-          totalBytes: Number(filesystem.blocks) * Number(filesystem.bsize)
-        },
-        s3: {
-          status: state.storageSettings.s3?.secretAccessKeyCiphertext
-            ? "configured"
-            : "unconfigured"
-        },
-        r2: {
-          status: state.storageSettings.r2?.secretAccessKeyCiphertext
-            ? "configured"
-            : "unconfigured"
+    const active = state.storageSettings.active;
+    const remoteStatus = (provider: "s3" | "r2") => ({
+      status: state.storageSettings[provider]?.secretAccessKeyCiphertext
+        ? "configured"
+        : "unconfigured"
+    });
+    const providers: Record<StorageProvider, Record<string, unknown>> = {
+      local: {
+        status: "ok",
+        files: files.length,
+        bytes,
+        freeBytes: Number(filesystem.bavail) * Number(filesystem.bsize),
+        totalBytes: Number(filesystem.blocks) * Number(filesystem.bsize)
+      },
+      s3: remoteStatus("s3"),
+      r2: remoteStatus("r2")
+    };
+    if (active !== "local") {
+      // Buckets are not listed (that costs a paid operation per page view):
+      // media recorded in the metadata and absent from the local disk is
+      // counted against the active bucket. Thumbnail sizes are not recorded,
+      // so bytes cover originals, edited versions and Live Photo clips, the
+      // same total the upload quota uses.
+      const localFiles = new Set(files);
+      const remoteKeys = new Map<string, number>();
+      for (const image of state.images) {
+        const sizes = new Map<string, number>([
+          ...image.versions.map((version) => [version.originalKey, version.size] as const),
+          ...(image.livePhotoVideoKey
+            ? [[image.livePhotoVideoKey, image.livePhotoVideoSize ?? 0] as const]
+            : [])
+        ]);
+        for (const key of mediaKeys(image)) {
+          if (localFiles.has(key) || remoteKeys.has(key)) continue;
+          remoteKeys.set(key, sizes.get(key) ?? 0);
         }
       }
+      const startedAt = Date.now();
+      let reachable = true;
+      try {
+        await requireRemoteSuccess(
+          await signedS3Request(runtimeRemote(state, active), "HEAD", now())
+        );
+      } catch {
+        reachable = false;
+      }
+      providers[active] = {
+        status: reachable ? "ok" : "error",
+        ...(reachable ? { latencyMs: Date.now() - startedAt } : { message: "无法访问存储桶" }),
+        files: remoteKeys.size,
+        bytes: [...remoteKeys.values()].reduce((total, size) => total + size, 0),
+        totalBytes: Number(
+          process.env.OU_STORAGE_QUOTA_BYTES ?? 2 * 1024 * 1024 * 1024
+        )
+      };
+    }
+    return {
+      active,
+      pendingDeletes: state.storageSettings.pendingDeletes?.length ?? 0,
+      providers
     };
   });
 

@@ -2284,6 +2284,15 @@ describe("OU-Image API", () => {
     const range = await app.inject({ url: `/files/${cloud.id}/live`, headers: { range: "bytes=0-31" } });
     expect(range.statusCode).toBe(206);
     expect(range.rawPayload).toEqual(video.subarray(0, 32));
+    const storageHealth = (await request("GET", "/storage/health")).json();
+    expect(storageHealth.active).toBe("r2");
+    expect(storageHealth.providers.local.files).toBe(2);
+    expect(storageHealth.providers.r2).toMatchObject({
+      status: "ok",
+      files: 3,
+      bytes: cloudBytes.length + video.length,
+      latencyMs: expect.any(Number)
+    });
 
     denyS3 = false;
     expect((await request("PATCH", "/storage/settings", { storage: { active: "s3", s3: config("s3") } })).statusCode).toBe(200);
