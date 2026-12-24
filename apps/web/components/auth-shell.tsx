@@ -3,13 +3,12 @@
 import { cn } from "@ou-image/ui";
 import { Check, ImageIcon, Moon, ShieldCheck, Sun } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import {
   DEFAULT_SITE_BRANDING,
   bindSiteAppearance,
-  getInitialSiteBranding,
-  hasStoredSiteBranding,
   normalizeSiteBranding,
+  readStoredSiteBranding,
   storedThemePreference,
   useFallbackLogo,
   writeStoredSiteBranding,
@@ -64,8 +63,17 @@ export function AuthShell({
   mode?: "auth" | "install";
 }) {
   const [dark, setDark] = useState(false);
-  const [site, setSite] = useState<AuthSite>(() => getInitialSiteBranding());
-  const [brandingReady, setBrandingReady] = useState(() => hasStoredSiteBranding());
+  // Start from the same values the server rendered; the cached branding is
+  // applied before the first paint so there is no hydration mismatch or flash.
+  const [site, setSite] = useState<AuthSite>(fallbackSite);
+  const [brandingReady, setBrandingReady] = useState(false);
+
+  useLayoutEffect(() => {
+    const cached = readStoredSiteBranding();
+    if (!cached) return;
+    setSite(cached);
+    setBrandingReady(true);
+  }, []);
 
   useEffect(() => {
     const explicit = storedThemePreference(

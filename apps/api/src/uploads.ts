@@ -192,8 +192,10 @@ async function readImageMetadata(
 ) {
   const appleFormat = appleStillFormatFromUpload(filename, mime);
   try {
+    // Read only the first frame: with `animated: true` sharp stacks every frame
+    // vertically, so long GIFs trip the pixel limit and `height` is multiplied.
     const metadata = await sharp(buffer, {
-      animated: true,
+      animated: false,
       failOn: "error",
       limitInputPixels: MAX_PIXELS
     }).metadata();
@@ -762,6 +764,13 @@ export async function registerUploadRoutes(
       processingBuffer = imageInfo.processingBuffer;
     } catch (error) {
       if (error instanceof PublicError) throw error;
+      if (error instanceof Error && /pixel limit/i.test(error.message)) {
+        throw new PublicError(
+          413,
+          "IMAGE_TOO_LARGE",
+          `图片分辨率过大，不能超过 ${MAX_PIXELS / 10_000} 万像素`
+        );
+      }
       throw new PublicError(400, "INVALID_IMAGE", "文件不是有效的受支持图片");
     }
 
@@ -968,6 +977,9 @@ export async function registerUploadRoutes(
     return {
       count: images.filter((image) => !image.deletedAt).length,
       bytes: calculateImageStorageBytes(images),
+      // The quota is enforced across the whole site (every workspace and guest
+      // upload), so progress bars must compare this value, not `bytes`.
+      usedBytes: calculateImageStorageBytes(state.images),
       quotaBytes,
       activeStorage: state.storageSettings.active
     };

@@ -44,6 +44,9 @@ describe("overview model", () => {
     expect(
       overviewQuotaPercent({ count: 0, bytes: 0, quotaBytes: 0 })
     ).toBe(0);
+    expect(
+      overviewQuotaPercent({ count: 1, bytes: 10, usedBytes: 60, quotaBytes: 100 })
+    ).toBe(60);
   });
 
   it("provides readable role and storage labels", () => {

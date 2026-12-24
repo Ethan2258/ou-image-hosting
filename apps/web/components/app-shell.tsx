@@ -1,6 +1,7 @@
 "use client";
 
 import { storageProviderLabels, type StorageProvider } from "@/lib/storage-provider";
+import { quotaUsedBytes } from "@/lib/overview-model";
 import * as Dialog from "@radix-ui/react-dialog";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
@@ -360,6 +361,7 @@ export function AppShell({
     );
   const [storageSummary, setStorageSummary] = useState<{
     bytes: number;
+    usedBytes?: number;
     quotaBytes: number;
     activeStorage?: StorageProvider;
   } | null>(null);
@@ -412,7 +414,7 @@ export function AppShell({
   }, [commandOpen, query]);
 
   useEffect(() => {
-    const refreshStorage = () => { void apiRequest<{ bytes: number; quotaBytes: number; activeStorage?: StorageProvider }>("/uploads/summary").then(setStorageSummary).catch(() => undefined); };
+    const refreshStorage = () => { void apiRequest<{ bytes: number; usedBytes?: number; quotaBytes: number; activeStorage?: StorageProvider }>("/uploads/summary").then(setStorageSummary).catch(() => undefined); };
     window.addEventListener("ou:uploads-updated", refreshStorage);
     return () => window.removeEventListener("ou:uploads-updated", refreshStorage);
   }, []);
@@ -507,7 +509,7 @@ export function AppShell({
         setCurrentWorkspace(selected);
         setAccessChecked(true);
         writeShellSessionSnapshot(bootstrap, selected.id);
-        void apiRequest<{ bytes: number; quotaBytes: number; activeStorage?: StorageProvider }>(
+        void apiRequest<{ bytes: number; usedBytes?: number; quotaBytes: number; activeStorage?: StorageProvider }>(
           "/uploads/summary"
         )
           .then(setStorageSummary)
@@ -619,7 +621,7 @@ export function AppShell({
               <span>存储空间</span>
               <strong>
                 {storageSummary
-                  ? `${formatStorage(storageSummary.bytes)} / ${formatStorage(storageSummary.quotaBytes)}`
+                  ? `${formatStorage(quotaUsedBytes(storageSummary))} / ${formatStorage(storageSummary.quotaBytes)}`
                   : "读取中"}
               </strong>
             </div>
@@ -629,7 +631,7 @@ export function AppShell({
                   width: storageSummary
                     ? `${Math.min(
                         100,
-                        (storageSummary.bytes / storageSummary.quotaBytes) * 100
+                        (quotaUsedBytes(storageSummary) / storageSummary.quotaBytes) * 100
                       )}%`
                     : "0%"
                 }}

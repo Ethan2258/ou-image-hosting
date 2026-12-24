@@ -12,7 +12,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { crc32, deflateSync, gunzipSync, gzipSync } from "node:zlib";
 import sharp from "sharp";
 import { buildApp, redactCapabilityUrl } from "./app.js";
 import {
@@ -1436,6 +1436,49 @@ describe("OU-Image API", () => {
     expect(current.id).not.toBe(id);
     expect(await readFile(path.join(dataDirectory, "storage", current.originalKey))).toEqual(png);
     expect(await readdir(path.join(dataDirectory, "storage/thumbnails"))).toHaveLength(1);
+  });
+
+  it("records animated GIFs by frame size and explains oversized images", async () => {
+    const store = new AppStore(null);
+    const app = await createTestApp({ store });
+    const setup = await app.inject({ method: "POST", url: "/setup", payload: owner });
+    const cookies = { ou_session: setup.cookies.find((item) => item.name === "ou_session")!.value };
+    const upload = (buffer: Buffer, filename: string, contentType: string) => {
+      const form = new FormData();
+      form.append("file", buffer, { filename, contentType });
+      return app.inject({ method: "POST", url: "/uploads", headers: form.getHeaders(), cookies, payload: form.getBuffer() });
+    };
+    const frames = await Promise.all([0, 1, 2, 3, 4, 5].map((index) => sharp({
+      create: { width: 40, height: 30, channels: 3, background: { r: index * 40, g: 20, b: 90 } }
+    }).png().toBuffer()));
+    const gif = await sharp(frames, { join: { animated: true } }).gif().toBuffer();
+    const animated = await upload(gif, "loop.gif", "image/gif");
+    expect(animated.statusCode).toBe(201);
+    expect(animated.json().image).toMatchObject({ format: "gif", width: 40, height: 30 });
+
+    // A PNG header claiming 9000 x 9000 pixels is rejected before any decoding.
+    const chunk = (type: string, data: Buffer) => {
+      const length = Buffer.alloc(4);
+      length.writeUInt32BE(data.length);
+      const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+      const checksum = Buffer.alloc(4);
+      checksum.writeUInt32BE(crc32(body));
+      return Buffer.concat([length, body, checksum]);
+    };
+    const header = Buffer.alloc(13);
+    header.writeUInt32BE(9000, 0);
+    header.writeUInt32BE(9000, 4);
+    header.set([8, 0, 0, 0, 0], 8);
+    const huge = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      chunk("IHDR", header),
+      chunk("IDAT", deflateSync(Buffer.alloc(9001))),
+      chunk("IEND", Buffer.alloc(0))
+    ]);
+    const rejected = await upload(huge, "huge.png", "image/png");
+    expect(rejected.statusCode).toBe(413);
+    expect(rejected.json().error).toMatchObject({ code: "IMAGE_TOO_LARGE" });
+    expect(store.snapshot().images).toHaveLength(1);
   });
 
   it("searches and paginates the full library when adding images to albums", async () => {
@@ -3813,7 +3856,7 @@ describe("OU-Image API", () => {
       cookies: { ou_session: ownerCookie }
     });
     expect(summary.statusCode).toBe(200);
-    expect(summary.json().count).toBe(0);
+    expect(summary.json()).toMatchObject({ count: 0, bytes: 0, usedBytes: png.byteLength });
   }, 30000);
 
   it("rejects Live Photo video segments until the public option is enabled", async () => {
