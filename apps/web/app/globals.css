@@ -534,18 +534,23 @@ img {
   border: 1px solid var(--border-default);
   border-radius: var(--radius-md);
   background: var(--surface-panel);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .sidebar__storage > div:first-child {
   display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
+  column-gap: 8px;
   color: var(--text-secondary);
 }
 
 .sidebar__storage strong {
   color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .storage-track {
