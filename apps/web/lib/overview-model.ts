@@ -7,9 +7,15 @@ import type {
 export type OverviewSummary = {
   count: number;
   bytes: number;
+  /** Site-wide usage that counts against `quotaBytes`. */
+  usedBytes?: number;
   quotaBytes: number;
   activeStorage?: StorageProvider;
 };
+
+export function quotaUsedBytes(summary: Pick<OverviewSummary, "bytes" | "usedBytes">) {
+  return summary.usedBytes ?? summary.bytes;
+}
 
 export type OverviewStorageTone = "calm" | "watch" | "danger";
 
@@ -35,7 +41,7 @@ export function overviewRoleLabel(workspace: WorkspaceSummary) {
 
 export function overviewQuotaPercent(summary: OverviewSummary) {
   if (summary.quotaBytes <= 0) return 0;
-  return Math.min(100, Math.round((summary.bytes / summary.quotaBytes) * 100));
+  return Math.min(100, Math.round((quotaUsedBytes(summary) / summary.quotaBytes) * 100));
 }
 
 export function overviewStorageTone(

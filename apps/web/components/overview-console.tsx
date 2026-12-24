@@ -38,6 +38,7 @@ import {
   overviewStorageLabel,
   overviewStorageTone,
   selectOverviewWorkspace,
+  quotaUsedBytes,
   type OverviewSummary
 } from "@/lib/overview-model";
 import { AppShell } from "./app-shell";
@@ -319,7 +320,7 @@ export function OverviewConsole() {
                     />
                   </div>
                   <p>
-                    {formatOverviewBytes(data.summary.bytes)} /{" "}
+                    {formatOverviewBytes(quotaUsedBytes(data.summary))} /{" "}
                     {data.summary.quotaBytes > 0
                       ? formatOverviewBytes(data.summary.quotaBytes)
                       : "未限额"}

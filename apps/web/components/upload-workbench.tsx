@@ -1,6 +1,7 @@
 "use client";
 
 import { storageProviderLabels, type StorageProvider } from "@/lib/storage-provider";
+import { quotaUsedBytes } from "@/lib/overview-model";
 import * as Dialog from "@radix-ui/react-dialog";
 import Link from "next/link";
 import { Button } from "@ou-image/ui";
@@ -89,6 +90,7 @@ type UploadItem = {
 type UploadSummary = {
   count: number;
   bytes: number;
+  usedBytes?: number;
   quotaBytes: number;
   activeStorage?: StorageProvider;
 };
@@ -690,7 +692,7 @@ export function UploadWorkbench({ active = true }: { active?: boolean }) {
   const readyCount = items.filter((item) => item.status === "ready").length;
   const quotaPercent =
     summary.quotaBytes > 0
-      ? Math.min(100, Math.round((summary.bytes / summary.quotaBytes) * 100))
+      ? Math.min(100, Math.round((quotaUsedBytes(summary) / summary.quotaBytes) * 100))
       : 0;
 
   if (!active) {
@@ -795,7 +797,7 @@ export function UploadWorkbench({ active = true }: { active?: boolean }) {
                 <span style={{ transform: `scaleX(${quotaPercent / 100})` }} />
               </div>
               <p>
-                <strong>{formatBytes(summary.bytes)}</strong>
+                <strong>{formatBytes(quotaUsedBytes(summary))}</strong>
                 <span>
                   / {summary.quotaBytes > 0 ? formatBytes(summary.quotaBytes) : "未限额"}
                 </span>
