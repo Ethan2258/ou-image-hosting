@@ -3,9 +3,11 @@ name: Sync upstream
 # Merges cshaizhihao/ou-image-hosting main into this fork and starts a
 # release when anything new came in. When the merge conflicts, or it touches
 # workflow files the default token may not push, an issue lists what needs a
-# manual merge and the run fails so the owner gets notified. (A pull request
-# straight from the upstream fork is refused by GitHub: "Fork collab can't be
-# granted by someone without permission".)
+# manual merge. Each upstream commit is reported once and the run stays green,
+# so nothing repeats every six hours; the issue is closed once upstream is
+# merged. A red run means the workflow itself broke. (A pull request straight
+# from the upstream fork is refused by GitHub: "Fork collab can't be granted by
+# someone without permission".)
 on:
   schedule:
     - cron: "23 */6 * * *"
@@ -99,13 +101,24 @@ jobs:
             echo "运行记录：${RUN_URL}"
           } > "$RUNNER_TEMP/issue.md"
           existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"${title}\" in:title" --json number --jq '.[0].number // empty')"
-          if [[ -n "$existing" ]]; then
-            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/issue.md"
+          if [[ -z "$existing" ]]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" \
+              --assignee "$GITHUB_REPOSITORY_OWNER" --body-file "$RUNNER_TEMP/issue.md"
+          elif gh issue view "$existing" --repo "$GITHUB_REPOSITORY" --json body,comments \
+            --jq '.body, .comments[].body' | grep -qF "$UPSTREAM_SHA"; then
+            echo "上游 ${UPSTREAM_SHA} 已在 Issue #${existing} 里通知过。"
           else
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$RUNNER_TEMP/issue.md"
+            gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/issue.md"
           fi
-          echo "需要手动合并上游，见 issue「${title}」。" >> "$GITHUB_STEP_SUMMARY"
-          exit 1
+          cat "$RUNNER_TEMP/issue.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Close the sync issue once upstream is merged
+        if: steps.merge.outputs.result == 'merged' || steps.merge.outputs.result == 'up-to-date'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue list --repo "$GITHUB_REPOSITORY" --state open --search '"同步上游需要手动合并" in:title' --json number --jq '.[].number' \
+            | while read -r issue; do gh issue close "$issue" --repo "$GITHUB_REPOSITORY"; done
 
       # GitHub disables scheduled workflows after 60 days without repository
       # activity, and upstream can stay quiet for months. Re-enabling this
